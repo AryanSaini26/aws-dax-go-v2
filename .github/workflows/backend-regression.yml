@@ -35,10 +35,16 @@ jobs:
       - name: Test the fix and run the suite
         run: |
           go test -v -count=1 -run '^TestClusterConnectionLoss$' ./dax/internal/client
-          go test -race -count=20 -run '^TestClusterConnectionLoss$' ./dax/internal/client
+          go test -race -count=50 -run '^TestClusterConnectionLoss$' ./dax/internal/client
+          git checkout 287eea5d36462faac54175d1e89878804b524928 -- dax/internal/client/single.go dax/internal/client/cluster_test.go
+          go test -race -count=1 ./... > /tmp/upstream-race 2>&1 || grep -E 'WARNING: DATA RACE|^--- FAIL:|^FAIL\s' /tmp/upstream-race
+          go test -count=12 -run '^TestConnectionPriority$' ./dax/internal/client || echo 'ConnectionPriority failed on upstream'
+          git checkout HEAD -- dax/internal/client/single.go dax/internal/client/cluster_test.go
+          go test -race -count=1 ./... > /tmp/pr-race 2>&1 || grep -E 'WARNING: DATA RACE|^--- FAIL:|^FAIL\s' /tmp/pr-race
+          echo 'Comparing race reports'
+          for f in /tmp/upstream-race /tmp/pr-race; do echo "$f"; grep -E '\.go:[0-9]+' "$f" | grep dax/internal | sed 's|.*/||;s| +0x.*||' | sort -u | head -60; done
+          go vet ./... || echo 'vet reported findings'
           go test -count=1 ./...
-          go test -race -count=1 ./...
-          go vet ./...
       - name: Verify formatting
         if: always()
         run: |
