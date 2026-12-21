@@ -313,45 +313,36 @@ func Test_daxConnectionsIdle(t *testing.T) {
 	tmp := &testMeterProvider{}
 	om, _ := buildDaxSdkMetrics(tmp)
 
+	started := make(chan struct{}, 20)
+	release := make(chan struct{})
 	tp := newTubePoolWithOptions(
 		"test",
 		tubePoolOptions{
 			maxConcurrentConnAttempts: 20,
 			dialContext: func(ctx context.Context, network string, address string) (net.Conn, error) {
-				<-time.After(time.Second)
+				started <- struct{}{}
+				<-release
 				return nil, os.ErrClosed
 			},
 		},
 		connConfig{},
 		om,
 	)
+	defer tp.Close()
 
-	for range 10 {
-		go func() {
-			tp.get()
-		}()
+	for _, want := range []int{10, 20} {
+		for range 10 {
+			go tp.get()
+		}
+		for range 10 {
+			<-started
+		}
+		expectGauges(t, om, map[string]int{daxConcurrentConnectionAttempts: want})
 	}
 
-	<-time.After(time.Millisecond * 10)
-
-	expectGauges(t, om, map[string]int{
-		daxConcurrentConnectionAttempts: 10,
-	})
-
-	for range 10 {
-		go func() {
-			tp.get()
-		}()
-	}
-	<-time.After(time.Millisecond * 10)
-
-	expectGauges(t, om, map[string]int{
-		daxConcurrentConnectionAttempts: 20,
-	})
-
-	<-time.After(time.Second)
-
-	expectGauges(t, om, map[string]int{
-		daxConcurrentConnectionAttempts: 0,
-	})
+	close(release)
+	require.Eventually(t, func() bool {
+		_, ok, attempts := gauge(om, daxConcurrentConnectionAttempts)
+		return ok && attempts == 0
+	}, time.Second, time.Millisecond)
 }

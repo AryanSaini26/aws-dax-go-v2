@@ -21,14 +21,14 @@ jobs:
           cache: false
       - name: Reproduce races with upstream files
         run: |
-          git checkout 287eea5d36462faac54175d1e89878804b524928 -- dax/internal/client/route_manager.go dax/internal/client/route_manager_test.go dax/internal/client/shared_test.go
+          git checkout 287eea5d36462faac54175d1e89878804b524928 -- dax/internal/client/route_manager.go dax/internal/client/route_manager_test.go dax/internal/client/shared_test.go dax/internal/client/tubepool_test.go dax/internal/client/tubepool.go
           if go test -race -run '^(Test_verifyAndDisable|TestConnectionPriority)$' ./dax/internal/client > /tmp/base 2>&1; then exit 1; fi
           grep -E 'WARNING: DATA RACE|^--- FAIL:|route_manager.go:156|shared_test.go:1[34]' /tmp/base | head -40
           grep -q 'route_manager.go:156' /tmp/base
           grep -q 'shared_test.go:1[34]' /tmp/base
-          git checkout HEAD -- dax/internal/client/route_manager.go dax/internal/client/route_manager_test.go dax/internal/client/shared_test.go
+          git checkout HEAD -- dax/internal/client/route_manager.go dax/internal/client/route_manager_test.go dax/internal/client/shared_test.go dax/internal/client/tubepool_test.go dax/internal/client/tubepool.go
       - name: Repeat fail-open and connection priority tests with race detection
-        run: go test -race -count=30 -run '^(Test_verifyAndDisable|TestConnectionPriority)$' ./dax/internal/client
+        run: go test -race -count=30 -run '^(Test_verifyAndDisable|TestConnectionPriority|TestTubePoolError|Test_daxConnectionsIdle)$' ./dax/internal/client
       - name: Full suite
         run: go test -count=1 ./...
       - name: Full suite with race detector
@@ -37,6 +37,6 @@ jobs:
       - name: Check formatting and copylocks
         if: always()
         run: |
-          gofmt -d dax/internal/client/route_manager.go dax/internal/client/route_manager_test.go dax/internal/client/shared_test.go
+          gofmt -d dax/internal/client/route_manager.go dax/internal/client/route_manager_test.go dax/internal/client/shared_test.go dax/internal/client/tubepool_test.go dax/internal/client/tubepool.go
           go vet -copylocks ./dax/internal/client
-          test -z "$(gofmt -l dax/internal/client/route_manager.go dax/internal/client/route_manager_test.go dax/internal/client/shared_test.go)"
+          test -z "$(gofmt -l dax/internal/client/route_manager.go dax/internal/client/route_manager_test.go dax/internal/client/shared_test.go dax/internal/client/tubepool_test.go dax/internal/client/tubepool.go)"
