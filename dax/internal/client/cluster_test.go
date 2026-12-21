@@ -175,7 +175,7 @@ func TestClusterConnectionLoss(t *testing.T) {
 				if calls == 1 && tc.failure == os.ErrClosed {
 					// The route changed after selection but before checkout.
 					cl.routeManager.setRoutes([]DaxAPI{newNode()})
-					require.NoError(t, node.Close())
+					require.NoError(t, node.pool.Close())
 				}
 				// Use the same small payload to isolate the retry policy for each op.
 				return client.(*SingleDaxClient).executeWithRetries(ctx, tc.op, o, encodeEndpointsInput,
