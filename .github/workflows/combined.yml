@@ -1,0 +1,30 @@
+name: DAX combined verification
+on: [push]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ['1.22.x', '1.26.x', '1.27.x']
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - name: Exercise connection loss and route recovery together
+        run: |
+          go test -race -count=20 -run '^(Test_verifyAndDisable|TestConnectionPriority|TestClusterConnectionLoss)$' ./dax/internal/client
+      - name: All packages
+        if: always()
+        run: go test -count=1 ./...
+      - name: Race detector for all packages
+        if: always()
+        run: go test -race -count=1 ./...
