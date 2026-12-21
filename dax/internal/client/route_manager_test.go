@@ -314,14 +314,15 @@ func Test_daxConnectionsIdle(t *testing.T) {
 	om, _ := buildDaxSdkMetrics(tmp)
 
 	started := make(chan struct{}, 20)
-	release := make(chan struct{})
+	ctx, release := context.WithCancel(context.Background())
+	defer release()
 	tp := newTubePoolWithOptions(
 		"test",
 		tubePoolOptions{
 			maxConcurrentConnAttempts: 20,
-			dialContext: func(ctx context.Context, network string, address string) (net.Conn, error) {
+			dialContext: func(context.Context, string, string) (net.Conn, error) {
 				started <- struct{}{}
-				<-release
+				<-ctx.Done()
 				return nil, os.ErrClosed
 			},
 		},
@@ -334,13 +335,11 @@ func Test_daxConnectionsIdle(t *testing.T) {
 		for range 10 {
 			go tp.get()
 		}
-		for range 10 {
-			<-started
-		}
+		require.Eventually(t, func() bool { return len(started) == want }, time.Second, time.Millisecond)
 		expectGauges(t, om, map[string]int{daxConcurrentConnectionAttempts: want})
 	}
 
-	close(release)
+	release()
 	require.Eventually(t, func() bool {
 		_, ok, attempts := gauge(om, daxConcurrentConnectionAttempts)
 		return ok && attempts == 0
